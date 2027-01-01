@@ -30,8 +30,9 @@ enum FFmpegFilterBuilder {
         var chains: [String] = []
         var currentVideoLabel = "[0:v]"
 
-        let activeVariablePair: (base: Double, expanded: Double)? = {
+        let activeAutoCyclePair: (base: Double, expanded: Double)? = {
             guard settings.variableAspect.enabled,
+                  settings.variableAspect.mode == .autoCycle,
                   let base = settings.aspectRatio.numericRatio,
                   let expanded = settings.variableAspect.expandedRatio.numericRatio,
                   abs(base - expanded) > 0.01 else {
@@ -40,19 +41,32 @@ enum FFmpegFilterBuilder {
             return (base, expanded)
         }()
 
-        // 1. Optional preview downscale (clamps longest edge for both landscape & vertical video) + Aspect Ratio crop
+        let activeKeyframes: [AspectKeyframe] = {
+            guard settings.variableAspect.enabled,
+                  settings.variableAspect.mode == .keyframes else {
+                return []
+            }
+            return settings.variableAspect.sortedValidKeyframes
+        }()
+
+        // 1. Optional preview downscale (clamps longest edge for both landscape & vertical video) + Aspect Ratio crop with Pan X/Y
         var preFilters: [String] = []
         if let maxEdge = maxPreviewWidth {
             preFilters.append("scale='if(gte(iw,ih),min(\(maxEdge),iw),-2)':'if(gte(iw,ih),-2,min(\(maxEdge),ih))'")
         }
-        // When variable aspect ratio is enabled, crop the container frame to the expanded target ratio
-        // so the frame can dynamically open up to it from the masked base ratio.
-        let containerRatio = activeVariablePair?.expanded ?? settings.aspectRatio.numericRatio
+        let containerRatio: Double? = {
+            if !activeKeyframes.isEmpty {
+                return settings.variableAspect.keyframeContainerRatio(fallback: settings.aspectRatio.numericRatio)
+            }
+            return activeAutoCyclePair?.expanded ?? settings.aspectRatio.numericRatio
+        }()
         if let targetRatio = containerRatio {
             let ratioStr = String(format: "%.5f", targetRatio)
-            // Center-crop to target aspect ratio without stretching
+            let normX = String(format: "%.4f", 0.5 + min(max(settings.cropPanX, -1.0), 1.0) * 0.5)
+            let normY = String(format: "%.4f", 0.5 + min(max(settings.cropPanY, -1.0), 1.0) * 0.5)
+            // Crop to target aspect ratio without stretching, respecting user Crop Pan X/Y offsets
             preFilters.append(
-                "crop=w='if(gt(iw/ih,\(ratioStr)),trunc(ih*\(ratioStr)/2)*2,trunc(iw/2)*2)':h='if(gt(iw/ih,\(ratioStr)),trunc(ih/2)*2,trunc(iw/\(ratioStr)/2)*2)'"
+                "crop=w='if(gt(iw/ih,\(ratioStr)),trunc(ih*\(ratioStr)/2)*2,trunc(iw/2)*2)':h='if(gt(iw/ih,\(ratioStr)),trunc(ih/2)*2,trunc(iw/\(ratioStr)/2)*2)':x='trunc((iw-out_w)*\(normX))':y='trunc((ih-out_h)*\(normY))'"
             )
         }
         if !preFilters.isEmpty {
@@ -160,8 +174,58 @@ enum FFmpegFilterBuilder {
             currentVideoLabel = "[vvig]"
         }
 
-        // 6. Optional Variable Aspect Ratio (IMAX open-matte / dynamic cinema curtain)
-        if let pair = activeVariablePair {
+        // 6. Optional Variable Aspect Ratio (Auto Cycle or Timeline Keyframes)
+        if !activeKeyframes.isEmpty, activeKeyframes.count >= 2 {
+            if isSingleFramePreview {
+                if let activeR = settings.variableAspect.keyframeRatio(at: previewTimestamp) {
+                    let rStr = String(format: "%.5f", activeR)
+                    let barH = "max(0,trunc((ih-iw/\(rStr))/2))"
+                    let barW = "max(0,trunc((iw-ih*\(rStr))/2))"
+                    chains.append(
+                        "\(currentVideoLabel)" +
+                        "drawbox=x=0:y=0:w=iw:h='\(barH)':c=black:t=fill," +
+                        "drawbox=x=0:y='ih-\(barH)':w=iw:h='\(barH)':c=black:t=fill," +
+                        "drawbox=x=0:y=0:w='\(barW)':h=ih:c=black:t=fill," +
+                        "drawbox=x='iw-\(barW)':y=0:w='\(barW)':h=ih:c=black:t=fill[vvar]"
+                    )
+                    currentVideoLabel = "[vvar]"
+                }
+            } else {
+                // Build piecewise r(t) expression; offset by previewTimestamp when rendering a 5s clip starting mid-video
+                let tExpr = isPreviewClip && previewTimestamp > 0.001
+                    ? "(t+\(String(format: "%.3f", previewTimestamp)))"
+                    : "t"
+                let firstR = activeKeyframes[0].ratio.numericRatio ?? 1.77778
+                var rTerms: [String] = [String(format: "%.5f", firstR)]
+                for i in 1..<activeKeyframes.count {
+                    let kf = activeKeyframes[i]
+                    let prevR = activeKeyframes[i - 1].ratio.numericRatio ?? firstR
+                    let currR = kf.ratio.numericRatio ?? prevR
+                    let delta = currR - prevR
+                    guard abs(delta) > 0.0001 else { continue }
+                    let deltaStr = String(format: "%.5f", delta)
+                    let timeStr = String(format: "%.3f", kf.time)
+                    switch kf.transition {
+                    case .hardCut:
+                        rTerms.append("(\(deltaStr))*gte(\(tExpr),\(timeStr))")
+                    case .smoothCurtain:
+                        let durStr = String(format: "%.3f", max(0.05, kf.transitionDuration))
+                        rTerms.append("(\(deltaStr))*clip((\(tExpr)-\(timeStr))/\(durStr),0,1)")
+                    }
+                }
+                let rExpr = "(" + rTerms.joined(separator: "+") + ")"
+                let barH = "max(0,(H-W/\(rExpr))/2)"
+                let barW = "max(0,(W-H*\(rExpr))/2)"
+
+                chains.append("\(currentVideoLabel)split=2[vvarin][vvarref]")
+                chains.append("[vvarref]drawbox=x=0:y=0:w=iw:h=ih:c=black:t=fill,split=4[vbt][vbb][vbl][vbr]")
+                chains.append("[vvarin][vbt]overlay=x=0:y='-(H)+\(barH)'[vvar1]")
+                chains.append("[vvar1][vbb]overlay=x=0:y='H-\(barH)'[vvar2]")
+                chains.append("[vvar2][vbl]overlay=x='-(W)+\(barW)':y=0[vvar3]")
+                chains.append("[vvar3][vbr]overlay=x='W-\(barW)':y=0[vvar]")
+                currentVideoLabel = "[vvar]"
+            }
+        } else if let pair = activeAutoCyclePair {
             let baseStr = String(format: "%.5f", pair.base)
             let isVerticalOpenMatte = pair.base > pair.expanded
 
@@ -211,8 +275,8 @@ enum FFmpegFilterBuilder {
 
         // 7. Finalizing filters: Frame Rate, even dimensions & pixel format
         var finalFilters: [String] = []
-        if !isSingleFramePreview, let fps = settings.frameRate.value {
-            finalFilters.append("fps=\(fps)")
+        if !isSingleFramePreview, let fpsExpr = settings.frameRate.ffmpegValue {
+            finalFilters.append("fps=\(fpsExpr)")
         }
 
         let pixelFormat = (!isSingleFramePreview && settings.codec == .proRes422) ? "yuv422p10le" : "yuv420p"

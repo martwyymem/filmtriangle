@@ -246,9 +246,9 @@ struct FineTuneView: View {
                             .foregroundStyle(.secondary)
                         InfoHelpButton(
                             title: "Base Aspect Ratio (crop)",
-                            detail: "Center-crops the video to the selected theatrical ratio without stretching (e.g. 1.50:1 VistaVision, 1.66:1 European Flat, 2.76:1 Ultra Panavision 70). When Variable Aspect is enabled, this acts as the masked starting ratio."
+                            detail: "Center-crops the video to the selected theatrical ratio without stretching (e.g. 1.50:1 VistaVision, 1.66:1 European Flat, 2.76:1 Ultra Panavision 70). When Variable Aspect Auto Cycle is enabled, this acts as the masked starting ratio."
                         )
-                        Spacer()
+                        Spacer(minLength: 8)
                         Picker("", selection: $state.settings.aspectRatio) {
                             ForEach(AspectRatioOption.allCases) { option in
                                 Text(option.menuLabel).tag(option)
@@ -256,21 +256,56 @@ struct FineTuneView: View {
                         }
                         .pickerStyle(.menu)
                         .labelsHidden()
-                        .frame(maxWidth: 215, alignment: .trailing)
+                        .frame(maxWidth: 195, alignment: .trailing)
                         .onChange(of: state.settings.aspectRatio) { _, _ in
                             state.onSettingsChanged()
                         }
                     }
 
-                    // Variable Aspect Ratio (IMAX / Dynamic Matte)
-                    VStack(alignment: .leading, spacing: 8) {
+                    // Crop Framing / Pan Offsets (when any crop is active)
+                    if state.settings.aspectRatio != .original || (state.settings.variableAspect.enabled && !state.settings.variableAspect.sortedValidKeyframes.isEmpty) {
+                        PrecisionParameterSlider(
+                            title: "Crop Pan X (Left ↔ Right)",
+                            helpTitle: "Horizontal Crop Framing",
+                            helpText: "Shifts the crop window left (-100%) or right (+100%) when cropping a wider source into a narrower ratio (like 16:9 → 1.37:1 or 1:1). 0% keeps the crop centered.",
+                            value: $state.settings.cropPanX,
+                            range: -1.0...1.0,
+                            step: 0.05,
+                            displayScale: 100,
+                            unitSuffix: "%",
+                            decimalPlaces: 0,
+                            signedDisplay: true,
+                            defaultValue: 0.0,
+                            accent: accent,
+                            onCommit: state.onSettingsChanged
+                        )
+
+                        PrecisionParameterSlider(
+                            title: "Crop Pan Y (Top ↔ Bottom)",
+                            helpTitle: "Vertical Crop Framing",
+                            helpText: "Shifts the crop window up (-100%) or down (+100%) when cropping a taller source into a wider ratio (like 16:9 → 2.39:1 or 2.76:1). Great for keeping faces framed cleanly.",
+                            value: $state.settings.cropPanY,
+                            range: -1.0...1.0,
+                            step: 0.05,
+                            displayScale: 100,
+                            unitSuffix: "%",
+                            decimalPlaces: 0,
+                            signedDisplay: true,
+                            defaultValue: 0.0,
+                            accent: accent,
+                            onCommit: state.onSettingsChanged
+                        )
+                    }
+
+                    // Variable Aspect Ratio (IMAX Auto Cycle & Timeline Keyframes)
+                    VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 6) {
                             Label("Variable Aspect (IMAX)", systemImage: "rectangle.arrowtriangle.2.outward")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(state.settings.variableAspect.enabled ? accent : .secondary)
                             InfoHelpButton(
-                                title: "Variable Aspect Ratio Matte",
-                                detail: "Crops the output container to the 'Opens To' ratio and dynamically animates pure-black letterbox (vertical IMAX open-matte) or pillarbox (horizontal expand) matte bars between the Base and Expanded ratios."
+                                title: "Variable Aspect Ratio & Keyframes",
+                                detail: "Dynamically animates pure-black letterbox or pillarbox cinema mattes over time. Use 'Auto Cycle' for periodic IMAX shifts, or 'Keyframes' to place exact aspect-ratio changes at specific timestamps on your video timeline."
                             )
                             Spacer()
                             Toggle("", isOn: $state.settings.variableAspect.enabled)
@@ -286,65 +321,87 @@ struct FineTuneView: View {
                         }
 
                         if state.settings.variableAspect.enabled {
-                            HStack(spacing: 6) {
-                                Text("Opens To")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                InfoHelpButton(
-                                    title: "Expanded Target Ratio",
-                                    detail: "The full-frame ratio the image opens up into. If taller than Base (e.g. 2.76:1 → 1.43:1), top/bottom bars open vertically like IMAX. If wider than Base (e.g. 1.50:1 → 1.85:1), side bars open horizontally."
-                                )
-                                Spacer()
-                                Picker("", selection: $state.settings.variableAspect.expandedRatio) {
-                                    ForEach(AspectRatioOption.explicitRatios) { option in
-                                        Text(option.menuLabel).tag(option)
-                                    }
-                                }
-                                .pickerStyle(.menu)
-                                .labelsHidden()
-                                .frame(maxWidth: 205, alignment: .trailing)
-                                .onChange(of: state.settings.variableAspect.expandedRatio) { _, _ in
-                                    state.onSettingsChanged()
+                            // Mode selector: Auto Cycle vs Keyframes (full width so it never overflows)
+                            Picker("", selection: $state.settings.variableAspect.mode) {
+                                ForEach(VariableAspectMode.allCases) { mode in
+                                    Text(mode.rawValue).tag(mode)
                                 }
                             }
-
-                            HStack(spacing: 6) {
-                                Text("Transition")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                InfoHelpButton(
-                                    title: "Matte Transition Style",
-                                    detail: "Smooth Curtain glides the matte bars open and closed smoothly (like Sinners, Project Hail Mary, Digger). Hard Cut snaps instantaneously on the beat (like The Dark Knight, Interstellar, Oppenheimer)."
-                                )
-                                Spacer()
-                                Picker("", selection: $state.settings.variableAspect.transitionStyle) {
-                                    ForEach(VariableAspectTransition.allCases) { style in
-                                        Text(style.rawValue).tag(style)
-                                    }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .onChange(of: state.settings.variableAspect.mode) { _, newMode in
+                                if newMode == .keyframes && state.settings.variableAspect.keyframes.isEmpty {
+                                    seedInitialKeyframes()
                                 }
-                                .pickerStyle(.segmented)
-                                .frame(width: 205)
-                                .onChange(of: state.settings.variableAspect.transitionStyle) { _, _ in
-                                    state.onSettingsChanged()
-                                }
+                                state.onSettingsChanged()
                             }
 
-                            PrecisionParameterSlider(
-                                title: "Shift Interval",
-                                helpTitle: "Ratio Hold Duration",
-                                helpText: "Seconds spent in each aspect ratio before transitioning to the other during full export. 5-second A/V preview clips automatically shorten this to ~2.2s so you always see the shift live.",
-                                value: $state.settings.variableAspect.cycleSeconds,
-                                range: 3.0...20.0,
-                                step: 0.5,
-                                displayScale: 1,
-                                unitSuffix: "s",
-                                decimalPlaces: 1,
-                                defaultValue: defaults?.variableAspect.cycleSeconds,
-                                accent: accent,
-                                onCommit: state.onSettingsChanged
-                            )
+                            if state.settings.variableAspect.mode == .autoCycle {
+                                HStack(spacing: 6) {
+                                    Text("Opens To")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                    InfoHelpButton(
+                                        title: "Expanded Target Ratio",
+                                        detail: "The full-frame ratio the image opens up into. If taller than Base (e.g. 2.76:1 → 1.43:1), top/bottom bars open vertically like IMAX. If wider than Base (e.g. 1.50:1 → 1.85:1), side bars open horizontally."
+                                    )
+                                    Spacer(minLength: 8)
+                                    Picker("", selection: $state.settings.variableAspect.expandedRatio) {
+                                        ForEach(AspectRatioOption.explicitRatios) { option in
+                                            Text(option.menuLabel).tag(option)
+                                        }
+                                    }
+                                    .pickerStyle(.menu)
+                                    .labelsHidden()
+                                    .frame(maxWidth: 185, alignment: .trailing)
+                                    .onChange(of: state.settings.variableAspect.expandedRatio) { _, _ in
+                                        state.onSettingsChanged()
+                                    }
+                                }
 
-                            variableAspectStatusCaption(accent: accent)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 6) {
+                                        Text("Transition")
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                        InfoHelpButton(
+                                            title: "Matte Transition Style",
+                                            detail: "Smooth Curtain glides the matte bars open and closed smoothly (like Sinners, Project Hail Mary, Digger). Hard Cut snaps instantaneously on the beat (like The Dark Knight, Interstellar, Oppenheimer)."
+                                        )
+                                        Spacer()
+                                    }
+                                    Picker("", selection: $state.settings.variableAspect.transitionStyle) {
+                                        ForEach(VariableAspectTransition.allCases) { style in
+                                            Text(style.rawValue).tag(style)
+                                        }
+                                    }
+                                    .pickerStyle(.segmented)
+                                    .labelsHidden()
+                                    .onChange(of: state.settings.variableAspect.transitionStyle) { _, _ in
+                                        state.onSettingsChanged()
+                                    }
+                                }
+
+                                PrecisionParameterSlider(
+                                    title: "Shift Interval",
+                                    helpTitle: "Ratio Hold Duration",
+                                    helpText: "Seconds spent in each aspect ratio before transitioning to the other during full export. 5-second A/V preview clips automatically shorten this to ~2.2s so you always see the shift live.",
+                                    value: $state.settings.variableAspect.cycleSeconds,
+                                    range: 3.0...20.0,
+                                    step: 0.5,
+                                    displayScale: 1,
+                                    unitSuffix: "s",
+                                    decimalPlaces: 1,
+                                    defaultValue: defaults?.variableAspect.cycleSeconds,
+                                    accent: accent,
+                                    onCommit: state.onSettingsChanged
+                                )
+
+                                variableAspectStatusCaption(accent: accent)
+                            } else {
+                                // Keyframes Editor
+                                aspectKeyframesEditor(accent: accent)
+                            }
                         }
                     }
                     .padding(10)
@@ -366,16 +423,17 @@ struct FineTuneView: View {
                             .foregroundStyle(.secondary)
                         InfoHelpButton(
                             title: "Output Frame Rate (fps)",
-                            detail: "Re-times motion cadence during 5s A/V preview and export. 18 fps mimics silent reels and Super 8; 24 fps is standard cinema; 30 fps mimics broadcast TV and VHS; Original preserves source cadence."
+                            detail: "Re-times motion cadence during 5s A/V preview and export. Choose 12–18 fps for anime/silent/Super 8, 23.976–24 fps for cinema, 25–29.97 fps for PAL/NTSC TV & VHS, or 48–60 fps for HFR."
                         )
-                        Spacer()
+                        Spacer(minLength: 8)
                         Picker("", selection: $state.settings.frameRate) {
                             ForEach(FrameRateOption.allCases) { option in
-                                Text(option.rawValue).tag(option)
+                                Text(option.menuLabel).tag(option)
                             }
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 215)
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .frame(maxWidth: 195, alignment: .trailing)
                     }
                 }
 
@@ -620,6 +678,221 @@ struct FineTuneView: View {
                 .font(.caption2)
                 .foregroundStyle(.orange)
         }
+    }
+
+    private func seedInitialKeyframes() {
+        let base = state.settings.aspectRatio == .original ? .anamorphic239 : state.settings.aspectRatio
+        let expanded = state.settings.variableAspect.expandedRatio == base ? .imax143 : state.settings.variableAspect.expandedRatio
+        let duration = state.videoMetadata?.duration ?? 10.0
+        let secondTime = min(max(1.5, state.scrubTime > 0.5 ? state.scrubTime : duration * 0.35), max(1.5, duration - 0.5))
+        state.settings.variableAspect.keyframes = [
+            AspectKeyframe(time: 0.0, ratio: base, transition: .hardCut, transitionDuration: 1.0),
+            AspectKeyframe(time: (secondTime * 10).rounded() / 10, ratio: expanded, transition: state.settings.variableAspect.transitionStyle, transitionDuration: 1.2)
+        ]
+    }
+
+    private func addKeyframeAtCurrentTime() {
+        let t = (max(0, state.scrubTime) * 10).rounded() / 10
+        let sorted = state.settings.variableAspect.sortedValidKeyframes
+        let defaultRatio: AspectRatioOption = {
+            if let last = sorted.last {
+                return last.ratio == state.settings.variableAspect.expandedRatio
+                    ? (state.settings.aspectRatio == .original ? .anamorphic239 : state.settings.aspectRatio)
+                    : state.settings.variableAspect.expandedRatio
+            }
+            return state.settings.aspectRatio == .original ? .anamorphic239 : state.settings.aspectRatio
+        }()
+
+        // If a keyframe already exists within 0.1s, update its ratio instead of duplicating
+        if let idx = state.settings.variableAspect.keyframes.firstIndex(where: { abs($0.time - t) < 0.1 }) {
+            state.settings.variableAspect.keyframes[idx].ratio = defaultRatio
+        } else {
+            state.settings.variableAspect.keyframes.append(
+                AspectKeyframe(
+                    time: t,
+                    ratio: defaultRatio,
+                    transition: state.settings.variableAspect.transitionStyle,
+                    transitionDuration: 1.0
+                )
+            )
+        }
+        state.settings.variableAspect.keyframes.sort { $0.time < $1.time }
+        state.onSettingsChanged()
+    }
+
+    @ViewBuilder
+    private func aspectKeyframesEditor(accent: Color) -> some View {
+        let sortedIDs = state.settings.variableAspect.keyframes
+            .sorted { $0.time < $1.time }
+            .map(\.id)
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Button {
+                    addKeyframeAtCurrentTime()
+                } label: {
+                    Label("Add at \(formatShortTime(state.scrubTime))", systemImage: "plus.diamond.fill")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+
+                Spacer()
+
+                if !state.settings.variableAspect.keyframes.isEmpty {
+                    Button {
+                        state.settings.variableAspect.keyframes.removeAll()
+                        state.onSettingsChanged()
+                    } label: {
+                        Text("Clear")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if sortedIDs.isEmpty {
+                Text("Scrub to any timestamp and click Add to keyframe aspect-ratio changes (e.g. 2.76:1 → 1.43:1 IMAX → 1.85:1).")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(sortedIDs.enumerated()), id: \.element) { displayIndex, kfID in
+                        if let idx = state.settings.variableAspect.keyframes.firstIndex(where: { $0.id == kfID }) {
+                            keyframeRow(index: idx, isFirst: displayIndex == 0, accent: accent)
+                        }
+                    }
+                }
+
+                Text("Click a timestamp to jump the preview • 5s A/V clips play keyframes at their true video times.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func keyframeRow(index: Int, isFirst: Bool, accent: Color) -> some View {
+        @Bindable var state = state
+        let kf = state.settings.variableAspect.keyframes[index]
+        let maxTime = max(10.0, state.videoMetadata?.duration ?? 60.0)
+
+        HStack(spacing: 5) {
+            // Clickable timestamp pill + fine −/+ 0.5s steppers
+            HStack(spacing: 2) {
+                Button {
+                    let next = max(0, ((kf.time - 0.5) * 10).rounded() / 10)
+                    state.settings.variableAspect.keyframes[index].time = next
+                    state.settings.variableAspect.keyframes.sort { $0.time < $1.time }
+                    state.onSettingsChanged()
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .frame(width: 14, height: 14)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.scrubTime = kf.time
+                    state.onScrubChanged()
+                } label: {
+                    Text(formatShortTime(kf.time))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(accent.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Jump preview to \(formatShortTime(kf.time))")
+
+                Button {
+                    let next = min(maxTime, ((kf.time + 0.5) * 10).rounded() / 10)
+                    state.settings.variableAspect.keyframes[index].time = next
+                    state.settings.variableAspect.keyframes.sort { $0.time < $1.time }
+                    state.onSettingsChanged()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .frame(width: 14, height: 14)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Target ratio picker
+            Picker("", selection: Binding(
+                get: { state.settings.variableAspect.keyframes[index].ratio },
+                set: { newVal in
+                    state.settings.variableAspect.keyframes[index].ratio = newVal
+                    state.onSettingsChanged()
+                }
+            )) {
+                ForEach(AspectRatioOption.explicitRatios) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(width: 78)
+
+            // Transition style toggle (for keyframes after the first)
+            if isFirst {
+                Text("Start")
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Button {
+                    let current = state.settings.variableAspect.keyframes[index]
+                    if current.transition == .hardCut {
+                        state.settings.variableAspect.keyframes[index].transition = .smoothCurtain
+                        state.settings.variableAspect.keyframes[index].transitionDuration = 1.0
+                    } else if current.transitionDuration < 1.5 {
+                        state.settings.variableAspect.keyframes[index].transitionDuration = 1.8
+                    } else {
+                        state.settings.variableAspect.keyframes[index].transition = .hardCut
+                    }
+                    state.onSettingsChanged()
+                } label: {
+                    Text(kf.transition == .hardCut ? "Cut" : String(format: "Glide %.1fs", kf.transitionDuration))
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(kf.transition == .hardCut ? .orange : .cyan)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            Capsule().fill((kf.transition == .hardCut ? Color.orange : Color.cyan).opacity(0.14))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Click to cycle: Cut → 1.0s Glide → 1.8s Glide")
+                Spacer(minLength: 2)
+            }
+
+            Button {
+                state.settings.variableAspect.keyframes.remove(at: index)
+                state.onSettingsChanged()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Remove keyframe")
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func formatShortTime(_ seconds: Double) -> String {
+        let clamped = max(0, seconds)
+        let mins = Int(clamped) / 60
+        let secs = Int(clamped) % 60
+        let tenths = Int((clamped - floor(clamped)) * 10)
+        return String(format: "%d:%02d.%d", mins, secs, tenths)
     }
 }
 

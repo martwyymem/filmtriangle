@@ -214,16 +214,42 @@ struct PreviewCanvasView: View {
                         .foregroundStyle(.primary)
                         .frame(width: 56, alignment: .center)
 
-                    Slider(
-                        value: $state.scrubTime,
-                        in: 0...duration,
-                        onEditingChanged: { editing in
-                            if !editing {
-                                state.onScrubChanged()
+                    VStack(spacing: 2) {
+                        if state.settings.variableAspect.enabled,
+                           state.settings.variableAspect.mode == .keyframes,
+                           !state.settings.variableAspect.keyframes.isEmpty {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    ForEach(state.settings.variableAspect.sortedValidKeyframes) { kf in
+                                        let fraction = min(max(kf.time / duration, 0.0), 1.0)
+                                        Button {
+                                            state.scrubTime = min(max(kf.time, 0), duration)
+                                            state.onScrubChanged()
+                                        } label: {
+                                            Image(systemName: "diamond.fill")
+                                                .font(.system(size: 7))
+                                                .foregroundStyle(.cyan)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("\(kf.ratio.rawValue) at \(formatTime(kf.time))")
+                                        .position(x: max(4, min(geo.size.width - 4, geo.size.width * fraction)), y: 5)
+                                    }
+                                }
                             }
+                            .frame(height: 10)
                         }
-                    )
-                    .tint(state.selectedDecade?.accentColor ?? .orange)
+
+                        Slider(
+                            value: $state.scrubTime,
+                            in: 0...duration,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    state.onScrubChanged()
+                                }
+                            }
+                        )
+                        .tint(state.selectedDecade?.accentColor ?? .orange)
+                    }
 
                     Text(formatTime(duration))
                         .font(.caption.monospacedDigit())
