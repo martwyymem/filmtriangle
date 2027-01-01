@@ -183,11 +183,36 @@ struct PreviewCanvasView: View {
 
         return GlassEffectContainer(spacing: 10) {
             VStack(spacing: 10) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    // Frame-accurate step controls
+                    HStack(spacing: 3) {
+                        Button {
+                            stepScrub(by: -1.0, duration: duration)
+                        } label: {
+                            Image(systemName: "gobackward")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 22, height: 20)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .help("Step back 1 second")
+
+                        Button {
+                            stepScrub(by: -frameStep, duration: duration)
+                        } label: {
+                            Image(systemName: "backward.frame.fill")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .frame(width: 22, height: 20)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .help("Step back 1 frame")
+                    }
+
                     Text(formatTime(state.scrubTime))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 48, alignment: .leading)
+                        .foregroundStyle(.primary)
+                        .frame(width: 56, alignment: .center)
 
                     Slider(
                         value: $state.scrubTime,
@@ -200,10 +225,34 @@ struct PreviewCanvasView: View {
                     )
                     .tint(state.selectedDecade?.accentColor ?? .orange)
 
-                    Text(state.videoMetadata?.formattedDuration ?? "0:00")
+                    Text(formatTime(duration))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .frame(width: 48, alignment: .trailing)
+                        .frame(width: 56, alignment: .center)
+
+                    HStack(spacing: 3) {
+                        Button {
+                            stepScrub(by: frameStep, duration: duration)
+                        } label: {
+                            Image(systemName: "forward.frame.fill")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .frame(width: 22, height: 20)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .help("Step forward 1 frame")
+
+                        Button {
+                            stepScrub(by: 1.0, duration: duration)
+                        } label: {
+                            Image(systemName: "goforward")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 22, height: 20)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .help("Step forward 1 second")
+                    }
                 }
 
                 HStack(spacing: 10) {
@@ -258,9 +307,22 @@ struct PreviewCanvasView: View {
         }
     }
 
+    private var frameStep: Double {
+        let fps = max(1.0, state.videoMetadata?.frameRate ?? 24.0)
+        return 1.0 / fps
+    }
+
+    private func stepScrub(by delta: Double, duration: Double) {
+        state.scrubTime = min(max(state.scrubTime + delta, 0), duration)
+        state.onScrubChanged()
+    }
+
     private func formatTime(_ seconds: Double) -> String {
-        let s = max(0, Int(seconds.rounded()))
-        return String(format: "%d:%02d", s / 60, s % 60)
+        let clamped = max(0, seconds)
+        let mins = Int(clamped) / 60
+        let secs = Int(clamped) % 60
+        let tenths = Int((clamped - floor(clamped)) * 10)
+        return String(format: "%d:%02d.%d", mins, secs, tenths)
     }
 }
 
