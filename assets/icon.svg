@@ -1,4 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0d9488"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">F</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="background" x1="72" y1="36" x2="458" y2="496" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#20182E"/>
+      <stop offset="0.52" stop-color="#181C34"/>
+      <stop offset="1" stop-color="#102A35"/>
+    </linearGradient>
+    <radialGradient id="violetGlow" cx="0" cy="0" r="1" gradientTransform="matrix(0 247 -238 0 154 126)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A06BBD" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#A06BBD" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tealGlow" cx="0" cy="0" r="1" gradientTransform="matrix(0 203 -203 0 409 398)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#49C5B6" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#49C5B6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frame" x1="167" y1="135" x2="378" y2="419" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F3E9DF"/>
+      <stop offset=".48" stop-color="#C9D9E7"/>
+      <stop offset="1" stop-color="#8DD9CC"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="188" y1="258" x2="323" y2="370" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34304C"/>
+      <stop offset="1" stop-color="#1B2F3A"/>
+    </linearGradient>
+    <linearGradient id="play" x1="225" y1="237" x2="302" y2="286" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD28D"/>
+      <stop offset="1" stop-color="#F39D76"/>
+    </linearGradient>
+    <filter id="softShadow" x="94" y="96" width="324" height="350" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <clipPath id="roundedSquare">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#roundedSquare)">
+    <rect width="512" height="512" fill="url(#background)"/>
+    <rect width="512" height="512" fill="url(#violetGlow)"/>
+    <rect width="512" height="512" fill="url(#tealGlow)"/>
+    <path d="M-30 434 328-28h82L52 480h-82Z" fill="#FFFFFF" opacity=".035"/>
+    <path d="M404-12h34L80 512H46L404-12Z" fill="#FFFFFF" opacity=".025"/>
+    <circle cx="110" cy="123" r="3" fill="#FFF4E8" opacity=".62"/>
+    <circle cx="398" cy="145" r="2" fill="#9BE7DB" opacity=".6"/>
+    <circle cx="382" cy="367" r="3" fill="#F3C38E" opacity=".58"/>
+    <circle cx="133" cy="376" r="2" fill="#D9C6F0" opacity=".54"/>
+  </g>
+
+  <path d="M256 112 407 374c12 21-3 47-27 47H132c-24 0-39-26-27-47l124-215c12-21 42-21 54 0Z" fill="#D0B8E4" opacity=".35" filter="url(#softShadow)"/>
+  <path fill="url(#frame)" fill-rule="evenodd" d="M256 91 427 387c11 19-3 43-25 43H110c-22 0-36-24-25-43L256 91Zm0 87L165 336c-5 9 1 20 12 20h158c11 0 17-11 12-20l-91-158Z"/>
+  <path d="m256 203 71 123H185l71-123Z" fill="url(#inner)"/>
+
+  <g fill="#172238" stroke="#F7EFE7" stroke-opacity=".5" stroke-width="2">
+    <rect x="143" y="289" width="28" height="13" rx="6.5" transform="rotate(-60 143 289)"/>
+    <rect x="105" y="355" width="28" height="13" rx="6.5" transform="rotate(-60 105 355)"/>
+    <rect x="341" y="278" width="28" height="13" rx="6.5" transform="rotate(60 341 278)"/>
+    <rect x="379" y="344" width="28" height="13" rx="6.5" transform="rotate(60 379 344)"/>
+    <rect x="194" y="384" width="30" height="13" rx="6.5"/>
+    <rect x="288" y="384" width="30" height="13" rx="6.5"/>
+  </g>
+
+  <path d="M226 235c0-7 7-11 13-7l66 40c6 4 6 12 0 16l-66 40c-6 4-13 0-13-7v-82Z" fill="url(#play)"/>
+  <circle cx="256" cy="256" r="5" fill="#FFF8ED" opacity=".92"/>
 </svg>
